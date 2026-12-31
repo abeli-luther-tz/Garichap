@@ -7,7 +7,7 @@ import 'package:geolocator/geolocator.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: const FirebaseOptions(
-    apiKey: 'WEKA_API_KEY_HAPA',
+    apiKey: 'AIzaSyD7BDB_SqtFrw-zQG-RVgP8OBjE0-14d2M',
     appId: '1:930273893688:android:201282bdb2c461debcf5cd',
     messagingSenderId: '930273893688',
     projectId: 'garichap-3da94',
@@ -96,4 +96,59 @@ class _HomeState extends State<Home> {
     appBar: AppBar(title: const Text('GariChap'), actions: [
       IconButton(icon: const Icon(Icons.logout), onPressed: () => FirebaseAuth.instance.signOut())]),
     body: [businesses(), requests(), addBusiness()][tab],
-   
+    bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [
+      NavigationDestination(icon: Icon(Icons.near_me), label: 'Karibu'),
+      NavigationDestination(icon: Icon(Icons.campaign), label: 'Maombi'),
+      NavigationDestination(icon: Icon(Icons.add_business), label: 'Biashara'),
+    ]));
+
+  Widget businesses() => Column(children: [
+    SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.all(10),
+      child: Row(children: ['Zote', 'Car Wash', 'Duka la Vipuri', 'Garage'].map((f) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(label: Text(f), selected: filter == f, onSelected: (_) => setState(() => filter = f)))).toList())),
+    Expanded(child: StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('businesses').snapshots(),
+      builder: (_, s) {
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        var docs = s.data!.docs.where((d) => filter == 'Zote' || (d.data() as Map)['type'] == filter).toList();
+        docs.sort((a, b) {
+          double dd(QueryDocumentSnapshot d) { final m = d.data() as Map;
+            return (me == null || m['lat'] == null) ? 1e12 : Geolocator.distanceBetween(me!.latitude, me!.longitude, (m['lat'] as num).toDouble(), (m['lng'] as num).toDouble()); }
+          return dd(a).compareTo(dd(b));
+        });
+        if (docs.isEmpty) return const Center(child: Text('Hakuna biashara bado.\nKuwa wa kwanza kuongeza!'));
+        return ListView(children: docs.map((d) {
+          final m = d.data() as Map<String, dynamic>;
+          final mine = m['ownerId'] == FirebaseAuth.instance.currentUser!.uid;
+          return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: ListTile(
+            leading: Icon(m['type'] == 'Car Wash' ? Icons.local_car_wash : Icons.store, color: Colors.blue, size: 34),
+            title: Text(m['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('${m['type']} • ${dist(me, m)}\n${m['services'] ?? ''}\n${m['price'] ?? ''} • ${m['phone'] ?? ''}'),
+            isThreeLine: true,
+            trailing: mine ? Switch(value: m['open'] == true,
+              onChanged: (v) => d.reference.update({'open': v})) :
+              Chip(label: Text(m['open'] == true ? 'Wazi' : 'Imefungwa')),
+          ));
+        }).toList());
+      })),
+  ]);
+  
+  Widget requests() {
+    final ctrl = TextEditingController();
+    return Column(children: [
+      Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+        Expanded(child: TextField(controller: ctrl, decoration: const InputDecoration(
+          hintText: 'Mfano: Nahitaji bumper ya IST, niko Mbezi', border: OutlineInputBorder()))),
+        const SizedBox(width: 8),
+        FilledButton(onPressed: () async {
+          if (ctrl.text.trim().isEmpty) return;
+          final p = await myPos();
+          await FirebaseFirestore.instance.collection('requests').add({
+            'text': ctrl.text.trim(), 'customerId': FirebaseAuth.instance.currentUser!.uid,
+            'lat': p?.latitude, 'lng': p?.longitude, 'createdAt': FieldValue.serverTimestamp()});
+          ctrl.clear();
+        }, child: const Text('Tuma')),
+      ])),
+      Expanded(child: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance.collection('requests').orderBy
