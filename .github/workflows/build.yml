@@ -1,0 +1,30 @@
+name: Build GariChap APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Tengeneza project ya Flutter
+        run: |
+          cp lib/main.dart /tmp/main.dart
+          flutter create --project-name garichap --org com.garichap .
+          cp /tmp/main.dart lib/main.dart
+      - name: Jenga APK
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garichap-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
