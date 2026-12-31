@@ -54,24 +54,8 @@ class _AuthPageState extends State<AuthPage> {
     body: ListView(padding: const EdgeInsets.all(20), children: [
       const Icon(Icons.directions_car, size: 70, color: Colors.blue),
       const SizedBox(height: 16),
-      Text(login ? 'Karibu tena' : 'Jisajili', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 16),
-      if (!login) ...[
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Jina lako', border: OutlineInputBorder())),
-        const SizedBox(height: 12),
-        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Namba ya simu', border: OutlineInputBorder())),
-        const SizedBox(height: 12),
-      ],
-      TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
-      const SizedBox(height: 12),
-      TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password (herufi 6+)', border: OutlineInputBorder())),
-      const SizedBox(height: 20),
-      FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Subiri...' : login ? 'Ingia' : 'Jisajili')),
-      TextButton(onPressed: () => setState(() => login = !login),
-        child: Text(login ? 'Huna akaunti? Jisajili' : 'Una akaunti? Ingia')),
-    ]));
-}
-
+      Text
+      
 Future<Position?> myPos() async {
   if (!await Geolocator.isLocationServiceEnabled()) return null;
   var p = await Geolocator.checkPermission();
@@ -89,51 +73,8 @@ class Home extends StatefulWidget {
   const Home({super.key});
   @override State<Home> createState() => _HomeState();
 }
-class _HomeState extends State<Home> {
-  int tab = 0; Position? me; String filter = 'Zote';
-  @override void initState() { super.initState(); myPos().then((p) { if (mounted) setState(() => me = p); }); }
-  @override Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(title: const Text('GariChap'), actions: [
-      IconButton(icon: const Icon(Icons.logout), onPressed: () => FirebaseAuth.instance.signOut())]),
-    body: [businesses(), requests(), addBusiness()][tab],
-    bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [
-      NavigationDestination(icon: Icon(Icons.near_me), label: 'Karibu'),
-      NavigationDestination(icon: Icon(Icons.campaign), label: 'Maombi'),
-      NavigationDestination(icon: Icon(Icons.add_business), label: 'Biashara'),
-    ]));
-
-  Widget businesses() => Column(children: [
-    SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.all(10),
-      child: Row(children: ['Zote', 'Car Wash', 'Duka la Vipuri', 'Garage'].map((f) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(label: Text(f), selected: filter == f, onSelected: (_) => setState(() => filter = f)))).toList())),
-    Expanded(child: StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('businesses').snapshots(),
-      builder: (_, s) {
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        var docs = s.data!.docs.where((d) => filter == 'Zote' || (d.data() as Map)['type'] == filter).toList();
-        docs.sort((a, b) {
-          double dd(QueryDocumentSnapshot d) { final m = d.data() as Map;
-            return (me == null || m['lat'] == null) ? 1e12 : Geolocator.distanceBetween(me!.latitude, me!.longitude, (m['lat'] as num).toDouble(), (m['lng'] as num).toDouble()); }
-          return dd(a).compareTo(dd(b));
-        });
-        if (docs.isEmpty) return const Center(child: Text('Hakuna biashara bado.\nKuwa wa kwanza kuongeza!'));
-        return ListView(children: docs.map((d) {
-          final m = d.data() as Map<String, dynamic>;
-          final mine = m['ownerId'] == FirebaseAuth.instance.currentUser!.uid;
-          return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: ListTile(
-            leading: Icon(m['type'] == 'Car Wash' ? Icons.local_car_wash : Icons.store, color: Colors.blue, size: 34),
-            title: Text(m['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('${m['type']} • ${dist(me, m)}\n${m['services'] ?? ''}\n${m['price'] ?? ''} • ${m['phone'] ?? ''}'),
-            isThreeLine: true,
-            trailing: mine ? Switch(value: m['open'] == true,
-              onChanged: (v) => d.reference.update({'open': v})) :
-              Chip(label: Text(m['open'] == true ? 'Wazi' : 'Imefungwa')),
-          ));
-        }).toList());
-      })),
-  ]);
-  
+class
+      
   Widget requests() {
     final ctrl = TextEditingController();
     return Column(children: [
@@ -151,4 +92,12 @@ class _HomeState extends State<Home> {
         }, child: const Text('Tuma')),
       ])),
       Expanded(child: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance.collection('requests').orderBy
+        stream: FirebaseFirestore.instance.collection('requests').orderBy('createdAt', descending: true).snapshots(),
+        builder: (_, s) {
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          if (s.data!.docs.isEmpty) return const Center(child: Text('Hakuna maombi bado'));
+          return ListView(children: s.data!.docs.map((d) {
+            final m = d.data() as Map<String, dynamic>;
+            return Card(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: ListTile(leading: const Icon(Icons.campaign, color: Colors
+                                                  
