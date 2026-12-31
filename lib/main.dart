@@ -1,256 +1,99 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:geolocator/geolocator.dart';
 
-void main() => runApp(const GariChapApp());
-
-class GariChapApp extends StatelessWidget {
-  const GariChapApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'GariChap',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B3C8A)),
-        useMaterial3: true,
-      ),
-      home: const HomePage(),
-    );
-  }
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: const FirebaseOptions(
+    apiKey: 'WEKA_API_KEY_HAPA',
+    appId: '1:930273893688:android:201282bdb2c461debcf5cd',
+    messagingSenderId: '930273893688',
+    projectId: 'garichap-3da94',
+    storageBucket: 'garichap-3da94.firebasestorage.app',
+  ));
+  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: Root()));
 }
 
-class HomePage extends StatefulWidget {
-  const HomePage({super.key});
-
-  @override
-  State<HomePage> createState() => _HomePageState();
+class Root extends StatelessWidget {
+  const Root({super.key});
+  @override Widget build(BuildContext c) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (_, s) => s.connectionState == ConnectionState.waiting
+      ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+      : s.hasData ? const Home() : const AuthPage());
 }
 
-class _HomePageState extends State<HomePage> {
-  int _index = 0;
-  final List<String> _requests = [];
-
-  @override
-  Widget build(BuildContext context) {
-    final pages = [
-      _homeTab(),
-      SpareRequestPage(
-        onSubmit: (request) {
-          setState(() {
-            _requests.add(request);
-            _index = 0;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Request imetumwa kwa maduka ya spares')),
-          );
-        },
-      ),
-      const CarWashPage(),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('GariChap', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF0B3C8A),
-        foregroundColor: Colors.white,
-      ),
-      body: pages[_index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.build), label: 'Spares'),
-          NavigationDestination(icon: Icon(Icons.local_car_wash), label: 'Car Wash'),
-        ],
-      ),
-    );
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+  @override State<AuthPage> createState() => _AuthPageState();
+}
+class _AuthPageState extends State<AuthPage> {
+  final name = TextEditingController(), phone = TextEditingController();
+  final email = TextEditingController(), pass = TextEditingController();
+  bool login = true, busy = false;
+  Future<void> go() async {
+    setState(() => busy = true);
+    try {
+      if (login) {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(email: email.text.trim(), password: pass.text);
+      } else {
+        final r = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email.text.trim(), password: pass.text);
+        await FirebaseFirestore.instance.collection('users').doc(r.user!.uid).set({
+          'name': name.text.trim(), 'phone': phone.text.trim(), 'email': email.text.trim(),
+          'createdAt': FieldValue.serverTimestamp()});
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'Imeshindikana')));
+    }
+    if (mounted) setState(() => busy = false);
   }
-
-  Widget _homeTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('Karibu GariChap',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        const Text('Tuma request ya spare, au book car wash karibu yako.'),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: _menuCard(Icons.build, 'Tuma Request\n ya Spare', () {
-                setState(() => _index = 1);
-              }),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _menuCard(Icons.local_car_wash, 'Car Wash\nKaribu Yako', () {
-                setState(() => _index = 2);
-              }),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        const Text('Request Zangu',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        if (_requests.isEmpty)
-          const Text('Bado hujatuma request yoyote.')
-        else
-          ..._requests.map(
-            (r) => Card(
-              child: ListTile(
-                leading: const Icon(Icons.build_circle),
-                title: Text(r),
-                subtitle: const Text('Inasubiri bei kutoka madukani'),
-              ),
-            ),
-          ),
+  @override Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('GariChap')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      const Icon(Icons.directions_car, size: 70, color: Colors.blue),
+      const SizedBox(height: 16),
+      Text(login ? 'Karibu tena' : 'Jisajili', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 16),
+      if (!login) ...[
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Jina lako', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Namba ya simu', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
       ],
-    );
-  }
-
-  Widget _menuCard(IconData icon, String title, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFF7A00),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 40, color: Colors.white),
-            const SizedBox(height: 10),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
-          ],
-        ),
-      ),
-    );
-  }
+      TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
+      const SizedBox(height: 12),
+      TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password (herufi 6+)', border: OutlineInputBorder())),
+      const SizedBox(height: 20),
+      FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Subiri...' : login ? 'Ingia' : 'Jisajili')),
+      TextButton(onPressed: () => setState(() => login = !login),
+        child: Text(login ? 'Huna akaunti? Jisajili' : 'Una akaunti? Ingia')),
+    ]));
 }
 
-class SpareRequestPage extends StatefulWidget {
-  final ValueChanged<String> onSubmit;
-  const SpareRequestPage({super.key, required this.onSubmit});
-
-  @override
-  State<SpareRequestPage> createState() => _SpareRequestPageState();
+Future<Position?> myPos() async {
+  if (!await Geolocator.isLocationServiceEnabled()) return null;
+  var p = await Geolocator.checkPermission();
+  if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+  if (p == LocationPermission.denied || p == LocationPermission.deniedForever) return null;
+  return Geolocator.getCurrentPosition();
+}
+String dist(Position? me, Map d) {
+  if (me == null || d['lat'] == null) return '';
+  final m = Geolocator.distanceBetween(me.latitude, me.longitude, (d['lat'] as num).toDouble(), (d['lng'] as num).toDouble());
+  return m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
 }
 
-class _SpareRequestPageState extends State<SpareRequestPage> {
-  final _formKey = GlobalKey<FormState>();
-  final _car = TextEditingController();
-  final _year = TextEditingController();
-  final _spare = TextEditingController();
-  final _phone = TextEditingController();
-
-  @override
-  void dispose() {
-    _car.dispose();
-    _year.dispose();
-    _spare.dispose();
-    _phone.dispose();
-    super.dispose();
-  }
-
-  Widget _field(TextEditingController c, String label, IconData icon,
-      {TextInputType? keyboard}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextFormField(
-        controller: c,
-        keyboardType: keyboard,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          border: const OutlineInputBorder(),
-        ),
-        validator: (v) =>
-            v == null || v.trim().isEmpty ? 'Jaza sehemu hii' : null,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text('Tuma Request ya Spare',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          _field(_car, 'Aina ya gari, mfano Toyota IST', Icons.directions_car),
-          _field(_year, 'Mwaka wa gari, mfano 2005', Icons.calendar_today,
-              keyboard: TextInputType.number),
-          _field(_spare, 'Spare unayotaka, mfano shock absorber', Icons.build),
-          _field(_phone, 'Namba yako ya simu', Icons.phone,
-              keyboard: TextInputType.phone),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: () {
-              if (_formKey.currentState!.validate()) {
-                widget.onSubmit(
-                    '${_spare.text} - ${_car.text} (${_year.text})');
-              }
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFFF7A00),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-            ),
-            child: const Text('TUMA REQUEST'),
-          ),
-        ],
-      ),
-    );
-  }
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override State<Home> createState() => _HomeState();
 }
-
-class CarWashPage extends StatelessWidget {
-  const CarWashPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final washes = [
-      ['Chap Chap Car Wash', 'Kinondoni', 'TSh 5,000'],
-      ['Mbezi Beach Car Wash', 'Mbezi Beach', 'TSh 7,000'],
-      ['Sinza Auto Spa', 'Sinza', 'TSh 10,000'],
-      ['Temeke Car Wash', 'Temeke', 'TSh 5,000'],
-    ];
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('Car Wash Karibu Yako',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 16),
-        ...washes.map(
-          (w) => Card(
-            child: ListTile(
-              leading: const Icon(Icons.local_car_wash,
-                  color: Color(0xFF0B3C8A), size: 36),
-              title: Text(w[0],
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${w[1]} - ${w[2]}'),
-              trailing: FilledButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Ume-book ${w[0]}')),
-                  );
-                },
-                child: const Text('Book'),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
+class _HomeState extends State<Home> {
+  int tab = 0; Position? me; String filter = 'Zote';
+  @override void initState() { super.initState(); myPos().then((p) { if (mounted) setState(() => me = p); }); }
+  @override Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('GariChap'), actions: [
+      IconButton(icon: const Icon(Icons.logout), onPressed: () => FirebaseAuth.instance.signOut())]),
+    body: [businesses(), requests(), addBusiness()][tab],
+   
